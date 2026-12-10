@@ -12,14 +12,6 @@ When running locally without service principal credentials, set `var.use_service
 | <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.0, < 5.0 |
 | <a name="requirement_time"></a> [time](#requirement\_time) | ~> 0.12 |
 
-## Providers
-
-| Name | Version |
-|------|---------|
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | 4.81.0 |
-| <a name="provider_azuread"></a> [azuread](#provider\_azuread) | 3.10.0 |
-| <a name="provider_time"></a> [time](#provider\_time) | 0.14.2 |
-
 ## Modules
 
 | Name | Source | Version |

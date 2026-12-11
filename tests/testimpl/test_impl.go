@@ -3,8 +3,10 @@ package testimpl
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
@@ -12,6 +14,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/monitor/armmonitor"
 	armPostgres "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/postgresql/armpostgresqlflexibleservers"
+	"github.com/gruntwork-io/terratest/modules/logger"
 	"github.com/gruntwork-io/terratest/modules/terraform"
 	"github.com/launchbynttdata/lcaf-component-terratest/types"
 	"github.com/stretchr/testify/assert"
@@ -33,7 +36,37 @@ var expectedDiagnosticLogCategories = []string{
 
 // TestComposableComplete is the entry point for the functional (post_deploy_functional) suite.
 func TestComposableComplete(t *testing.T, ctx types.TestContext) {
+	// Runs after apply and before the framework's deferred teardown, so the options changed here
+	// only affect the destroy.
+	configureDestroyRetries(ctx)
 	verifyPostgresqlServer(t, ctx)
+}
+
+const (
+	// A flexible server accepts one operation at a time. Deleting its parameters can race other
+	// deletes and fail with ServerIsBusy; the destroy is retried for this transient error only.
+	destroyBusyServerError = "ServerIsBusy"
+	// Retry budget for the destroy: at most destroyMaxRetries retries, destroyRetryDelay apart,
+	// i.e. a hard ceiling of roughly 8 minutes of waiting. Any other error is not retried.
+	destroyMaxRetries = 8
+	destroyRetryDelay = 60 * time.Second
+)
+
+// configureDestroyRetries makes the framework's teardown (terraform destroy) retry the transient
+// ServerIsBusy error with a bounded delay and deadline. The failure of every attempt is logged
+// (the framework's default logger discards output), and if the budget is exhausted the destroy
+// still fails the test, so a leftover is never reported as a pass.
+func configureDestroyRetries(ctx types.TestContext) {
+	options := ctx.TerratestTerraformOptions()
+	if options.RetryableTerraformErrors == nil {
+		options.RetryableTerraformErrors = map[string]string{}
+	}
+	options.RetryableTerraformErrors[destroyBusyServerError] =
+		"Azure flexible server is busy with another operation; retrying destroy"
+	options.MaxRetries = destroyMaxRetries
+	options.TimeBetweenRetries = destroyRetryDelay
+	options.Parallelism = 1
+	options.Logger = logger.Default
 }
 
 // TestComposableCompleteReadOnly is the entry point for the readonly
@@ -79,6 +112,39 @@ func verifyPostgresqlServer(t *testing.T, ctx types.TestContext) {
 		}
 
 		assert.Equal(t, postgresqlName, *postgresqlServer.Name)
+	})
+
+	// Server parameters requested in the example's tfvars must be applied on the server, as Azure
+	// reports them. Examples that request none (e.g. private_endpoint) skip this check.
+	t.Run("postgresqlServerConfigurationApplied", func(t *testing.T) {
+		terraformOptions := ctx.TerratestTerraformOptions()
+		if len(terraformOptions.VarFiles) == 0 {
+			t.Skip("no var file configured")
+		}
+		varFile := filepath.Join(terraformOptions.TerraformDir, terraformOptions.VarFiles[0])
+		expected, err := terraform.GetVariableAsMapFromVarFileE(t, varFile, "server_configuration")
+		if err != nil || len(expected) == 0 {
+			t.Skip("example sets no server_configuration")
+		}
+
+		configurationsClient, err := armPostgres.NewConfigurationsClient(subscriptionId, credential, &options)
+		if err != nil {
+			t.Fatalf("Error getting Postgres configurations client: %v", err)
+		}
+
+		resourceGroupName := terraform.Output(t, terraformOptions, "resource_group_name")
+		postgresqlName := terraform.Output(t, terraformOptions, "postgres_name")
+
+		for name, expectedValue := range expected {
+			configuration, err := configurationsClient.Get(context.Background(), resourceGroupName, postgresqlName, name, nil)
+			if err != nil {
+				t.Fatalf("Error getting server configuration %q: %v", name, err)
+			}
+			if assert.NotNil(t, configuration.Properties) && assert.NotNil(t, configuration.Properties.Value) {
+				assert.True(t, strings.EqualFold(expectedValue, *configuration.Properties.Value),
+					"server configuration %q: expected %q, got %q", name, expectedValue, *configuration.Properties.Value)
+			}
+		}
 	})
 
 	// Verifies the diagnostic setting as Azure Monitor reports it, rather than re-reading

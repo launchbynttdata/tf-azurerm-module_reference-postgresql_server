@@ -1,4 +1,9 @@
-server_configuration = {}
+# One deterministic server parameter keeps the optional server_configuration path covered; the
+# functional test asserts its value through the Azure API. Teardown retries the transient
+# ServerIsBusy error (see configureDestroyRetries in tests/testimpl/test_impl.go).
+server_configuration = {
+  "log_connections" = "on"
+}
 
 instance_resource          = 3
 location                   = "northeurope"

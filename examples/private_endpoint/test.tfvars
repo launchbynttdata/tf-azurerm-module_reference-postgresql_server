@@ -1,7 +1,5 @@
-# Known coverage gap: the optional `server_configuration` path has no integration coverage.
-# Deleting a server parameter during teardown can race the server destroy and fail with
-# ServerIsBusy, so CI keeps this empty. Follow-up: fix the teardown ordering, then restore one
-# deterministic parameter here and in examples/complete/test.tfvars.
+# Distinct coverage: this example exercises the private endpoint / private DNS path.
+# server_configuration is covered by examples/complete, so it stays empty here.
 server_configuration = {}
 
 # uncomment when running locally without a service principal

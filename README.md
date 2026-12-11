@@ -7,6 +7,10 @@
 
 This module deploys a Azure Database for PostgreSQL Flexible Server and any related resources
 
+## Upgrade notes (breaking change)
+
+This version requires the AzureRM provider 4.x (`>= 4.0, < 5.0`); AzureRM 3.x is no longer supported. Consumers must upgrade their `azurerm` provider constraint to 4.x (and review the [AzureRM 4.0 upgrade guide](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/guides/4.0-upgrade-guide)) before adopting it. PostgreSQL diagnostic settings are opt-in: set `enable_diagnostics = true` together with `log_analytics_workspace_id`.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 

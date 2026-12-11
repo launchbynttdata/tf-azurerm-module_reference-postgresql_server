@@ -1,15 +1,14 @@
-# https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/concepts-server-parameters
+# One deterministic server parameter keeps the optional server_configuration path covered; the
+# functional test asserts its value through the Azure API. Teardown retries the transient
+# ServerIsBusy error (see configureDestroyRetries in tests/testimpl/test_impl.go).
 server_configuration = {
-  "backslash_quote" = "on"
   "log_connections" = "on"
 }
 
-# uncomment when running locally without a service principal
-# use_service_principal = false
-
-zone = "1"
-
-use_service_principal = false
+instance_resource          = 3
+location                   = "northeurope"
+zone                       = "1"
+time_to_wait_after_destroy = "120s"
 
 action_group = {
   name       = "test-action"

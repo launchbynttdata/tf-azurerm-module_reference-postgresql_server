@@ -118,12 +118,11 @@ func verifyPostgresqlServer(t *testing.T, ctx types.TestContext) {
 	// reports them. Examples that request none (e.g. private_endpoint) skip this check.
 	t.Run("postgresqlServerConfigurationApplied", func(t *testing.T) {
 		terraformOptions := ctx.TerratestTerraformOptions()
-		if len(terraformOptions.VarFiles) == 0 {
-			t.Skip("no var file configured")
-		}
+		require.NotEmpty(t, terraformOptions.VarFiles, "no var file configured")
 		varFile := filepath.Join(terraformOptions.TerraformDir, terraformOptions.VarFiles[0])
 		expected, err := terraform.GetVariableAsMapFromVarFileE(t, varFile, "server_configuration")
-		if err != nil || len(expected) == 0 {
+		require.NoError(t, err, "failed to read server_configuration from %s", varFile)
+		if len(expected) == 0 {
 			t.Skip("example sets no server_configuration")
 		}
 
